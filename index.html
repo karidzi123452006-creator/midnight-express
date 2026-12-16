@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Опівнічний експрес</title>
+  <link rel="stylesheet" href="style.css">
+  <!-- PeerJS: пряме P2P-з'єднання двох браузерів (WebRTC) -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <!-- Three.js як ES-модуль -->
+  <script type="importmap">
+    { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+  </script>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="phantom-tint"></div>
+  <div id="fx-vignette"></div>
+  <div id="fx-scan"></div>
+  <div id="fade"></div>
+
+  <!-- ===== Меню ===== -->
+  <div id="menu">
+    <div class="rain"></div>
+    <div class="menu-card">
+      <div class="ticket-top">РЕЙС № 187 · 00:00 · БЕЗ ЗУПИНОК</div>
+      <h1>Опівнічний<br>експрес</h1>
+      <p class="tagline">Двоє друзів прокидаються в хвостовому вагоні потяга, що мчить крізь дощову ніч.<br>Хто такий мовчазний Кондуктор — і чому потяг ніколи не зупиняється?</p>
+      <label>Твоє ім'я в рейсі
+        <input id="nick" maxlength="16" placeholder="Напр. Соломія" autocomplete="off">
+      </label>
+      <button id="btn-host" class="big">🎫 Створити рейс</button>
+      <div class="join-row">
+        <input id="code" maxlength="6" placeholder="КОД" autocomplete="off">
+        <button id="btn-join">Приєднатися за кодом</button>
+      </div>
+      <button id="btn-solo" class="ghost">Соло без інтернету</button>
+      <div id="menu-status"></div>
+      <details class="controls">
+        <summary>Керування</summary>
+        <div class="grid">
+          <span>WASD</span><span>рух</span>
+          <span>Миша</span><span>огляд</span>
+          <span>Shift</span><span>біг (шумно!)</span>
+          <span>C</span><span>присісти / тихий крок</span>
+          <span>F</span><span>ліхтарик</span>
+          <span>E</span><span>взаємодія (тримати — для важелів)</span>
+          <span>G</span><span>повернути річ на місце</span>
+          <span>1–4</span><span>сигнали напарнику</span>
+          <span>T / Enter</span><span>текстовий чат</span>
+          <span>J</span><span>журнал щоденників</span>
+          <span>M</span><span>музика вкл/викл</span>
+          <span>H</span><span>довідка</span>
+        </div>
+      </details>
+      <p class="fine">Гра для 2 гравців · P2P через WebRTC · усе згенеровано процедурно</p>
+    </div>
+  </div>
+
+  <!-- ===== HUD ===== -->
+  <div id="hud" class="hidden">
+    <div id="objective"><div id="obj-title"></div><div id="obj-text"></div></div>
+    <div id="topright"><div id="status"></div><div id="diaries">📔 0/3</div></div>
+    <div id="crosshair"></div>
+    <div id="prompt" class="hidden"></div>
+    <div id="carry"></div>
+    <div id="holdbar" class="hidden"><span>Тепло повертається…</span><div class="bar"><div id="holdbar-fill"></div></div></div>
+    <div id="instab" class="hidden"><span>⚡ Нестабільність Сфери</span><div class="bar"><div id="instab-fill"></div></div></div>
+    <div id="gauges" class="hidden">
+      <div class="gauge"><span>Ліва панель</span><div class="gbar"><div class="gzone"></div><div id="g0" class="gfill"></div></div></div>
+      <div class="gauge"><span>Права панель</span><div class="gbar"><div class="gzone"></div><div id="g1" class="gfill"></div></div></div>
+    </div>
+    <div id="eye" class="hidden">👁 Кондуктор насторожі</div>
+    <div id="phantom-msg" class="hidden"></div>
+    <div id="toasts"></div>
+    <div id="subtitle" class="hidden"></div>
+    <div id="chat-log"></div>
+    <input id="chat-input" class="hidden" maxlength="140" placeholder="Повідомлення напарнику… (Enter — надіслати, Esc — скасувати)" autocomplete="off">
+    <div id="emote-hint"><b>1</b> Сюди! · <b>2</b> Тихо, він іде! · <b>3</b> Тисни! · <b>4</b> Дивись сюди! · <b>T</b> чат · <b>H</b> довідка</div>
+  </div>
+
+  <div id="clickplay" class="hidden"><div>🚂 Клацни, щоб сісти в потяг<br><small>Esc — звільнити мишу · H — довідка</small></div></div>
+
+  <!-- ===== Оверлей для записок, схеми, радіо ===== -->
+  <div id="overlay" class="hidden">
+    <div class="paper">
+      <div id="ov-body"></div>
+      <button id="ov-close">Закрити [E]</button>
+    </div>
+  </div>
+
+  <!-- ===== Фінал ===== -->
+  <div id="ending" class="hidden">
+    <div class="end-card">
+      <h2 id="end-title"></h2>
+      <p id="end-text"></p>
+      <p id="end-stats"></p>
+      <button id="btn-again" class="big">🎫 Новий рейс</button>
+    </div>
+  </div>
+
+  <template id="help-tpl">
+    <h2>Довідка провідника</h2>
+    <p><b>Мета:</b> пройти 4 вагони до локомотива й зупинити потяг. По дорозі шукайте 3 щоденники пасажирів — вони відкривають секретну кінцівку.</p>
+    <p><b>Вагон 1.</b> Одна людина в купе провідника читає схему, годинник і дивиться у вікно на знаки станцій; інша біля радіо виставляє частоту, тумблери й годину та тисне «Передати».</p>
+    <p><b>Вагон 2.</b> Кондуктор сліпий, але чує біг і відчуває пряме світло ліхтарика. Присідайте (C), вимикайте ліхтарик (F). З балкона видно весь вагон і меню.</p>
+    <p><b>Вагон 3.</b> Місток тримається, поки хтось тримає важіль. Сфера живлення іскрить від бігу та ударів — несіть її повільно й поруч із напарником.</p>
+    <p><b>Вагон 4.</b> Тримайте тиск обох панелей у зеленій зоні одночасно, потім зривайте стоп-кран.</p>
+    <p><b>Фантом.</b> Якщо Кондуктор вас схопив — ви стаєте фантомом: можна читати й підсвічувати підказки (клавіша 4), але не можна тиснути важелі. Напарник оживить вас біля ліхтаря тепла (тримати E).</p>
+    <p class="sign">У соло-режимі важелі й панелі тримаються довше, а оживити себе можна самому біля ліхтаря.</p>
+  </template>
+
+  <script type="module" src="game.js"></script>
+</body>
+</html>
